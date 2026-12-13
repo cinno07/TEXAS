@@ -95,6 +95,12 @@ button.seat{cursor:pointer;border-style:dashed;border-color:#e9b94999}
 .qr{background:#fff;border-radius:12px;padding:8px;width:min(220px,70%);margin:0 auto 10px}
 .qr svg{display:block;width:100%;height:auto}
 .url{word-break:break-all;font-size:13px;text-align:center}
+.say{display:flex;align-items:center;gap:8px;text-align:start}
+.say span{background:#f4efe2;color:#1b1b1b;border-radius:14px 14px 14px 4px;padding:5px 11px;font-size:13px;line-height:1.3}
+.say span b{color:#0f6b43}
+.banco{display:flex;gap:12px;align-items:center;text-align:start;width:100%;margin-top:10px;padding:10px 12px;background:#1f3326;border:1px solid #3d6b4c;font-weight:400}
+.banco.on{border-color:var(--gold);background:#2a2614}
+.banco small{display:block;color:var(--mute);font-size:13px}
 .seatlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}
 .seatlist small{font-weight:400;color:var(--mute)}
 .start{background:var(--gold);color:#1a1205;width:100%;font-size:18px;min-height:52px;margin-top:6px}
@@ -2439,6 +2445,9 @@ const ME=(()=>{const g=()=>Math.random().toString(36).slice(2,10);try{let v=loca
 const clone=o=>JSON.parse(JSON.stringify(o));
 const newCode=()=>{const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let c='';const u=new Uint32Array(5);crypto.getRandomValues(u);u.forEach(x=>c+=A[x%A.length]);return c};
 function body(o){const c=Object.assign({},o);delete c.v;delete c.by;return JSON.stringify(c)}
+const isBanco=()=>!!(S&&S.online&&S.bancoDev===ME);
+const canManage=()=>!S||!S.online||!S.bancoDev||isBanco();
+function dealerSVG(sz=46){return `<svg width="${sz}" height="${sz}" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="23" fill="#123d29" stroke="#e9b949" stroke-width="2"/><path d="M8 46c2-10 8-14 16-14s14 4 16 14z" fill="#1a1a1a"/><path d="M19 32l5 9 5-9z" fill="#f4efe2"/><path d="M20 33l4-2 4 2-4 2z" fill="#c8342c"/><circle cx="24" cy="21" r="8.5" fill="#e8b98f"/><path d="M15.5 19c0-6 4-9 8.5-9s8.5 3 8.5 9c-2-3-5-4-8.5-4s-6.5 1-8.5 4z" fill="#3a2418"/><rect x="14" y="13.5" width="20" height="3" rx="1.5" fill="#0d0d0d"/><circle cx="21" cy="21.5" r="1" fill="#222"/><circle cx="27" cy="21.5" r="1" fill="#222"/><path d="M21 25.5q3 2 6 0" stroke="#7a3d2a" stroke-width="1.2" fill="none"/></svg>`}
 function mySeat(){if(!S||!S.online||!S.claims)return-1;for(const k in S.claims)if(S.claims[k]===ME)return+k;return-1}
 function saveSess(){try{localStorage.setItem(KEY+'-sess',JSON.stringify(room?{room,isHost}:null))}catch(e){}}
 function loadSess(){try{return JSON.parse(localStorage.getItem(KEY+'-sess')||'null')}catch(e){return null}}
@@ -2535,6 +2544,7 @@ function openSeats(){
   modal.innerHTML=`<div class="modal"><div class="box" role="dialog" aria-label="Chi sei?">
     <h2>Chi sei?</h2><p>Scegli il tuo posto: su questo telefono giocherai solo tu, e il tavolo si girerà con te in basso.</p>
     <div class="seatlist">${P().map((p,i)=>{const t=S.claims&&S.claims[i]&&S.claims[i]!==ME;return `<button data-claim="${i}" class="${S.claims&&S.claims[i]===ME?'braise':''}">${esc(p.name)}${t?' <small>(già preso)</small>':''}</button>`}).join('')}</div>
+    <button class="banco ${isBanco()?'on':''}" data-claim="banco">${dealerSVG(40)}<span><b>Sono il banco</b><small>${S.bancoDev&&!isBanco()?'Già preso da un altro telefono · ':''}Gestisco il tavolo e non gioco</small></span></button>
     <div class="row"><button class="ghost" data-claim="-1">Guardo soltanto</button></div></div></div>`;
 }
 
@@ -2693,14 +2703,14 @@ function renderSeats(){
   const n=P().length,winners=new Set(S.phase==='done'&&S.result?S.result.pots.flatMap(p=>p.winners):[]);
   const picking=S.phase==='showdown'?S.pots[S.potK]:null;
   let seats='',bets='';
-  const off=Math.max(0,mySeat());
+  const off=isBanco()?0:Math.max(0,mySeat());
   P().forEach((p,i)=>{
     const vi=(i-off+n)%n;
     const[x,y]=seatPos(vi,n,[44,41]);
     const lab=p.out?'Eliminato':p.last;
-    const pick=picking&&picking.elig.includes(i);
+    const pick=picking&&canManage()&&picking.elig.includes(i);
     const tag=pick?'button':'div';
-    const rb=(S.phase==='done'||S.phase==='over')&&p.stack<=0?`<button class="rb" data-rebuy="${i}">Rientra +${fmt(S.start)}</button>`:'';
+    const rb=canManage()&&(S.phase==='done'||S.phase==='over')&&p.stack<=0?`<button class="rb" data-rebuy="${i}">Rientra +${fmt(S.start)}</button>`:'';
     seats+=`<${tag} class="seat ${i===S.cur?'turnon':''} ${(p.folded||p.out)&&!rb?'fold':''} ${winners.has(i)?'win':''}" style="left:clamp(40px,${x}%,calc(100% - 40px));top:${y}%"
       ${pick?`data-who="${i}" aria-pressed="${S.picks[S.potK].includes(i)}"`:''}>
       ${i===S.dealer&&!p.out?'<span class="dbtn">D</span>':''}
@@ -2714,34 +2724,35 @@ function renderCenter(){
   const collected=P().reduce((a,p)=>a+p.total-p.bet,0);
   const live=P().reduce((a,p)=>a+p.bet,0);
   const st=Math.min(S.street,4);
+  const say=t=>`<div class="say">${dealerSVG()}<span>${t}</span></div>`;
   const potH=`<div class="pot">${chips(collected+live,12)}<span>${fmt(collected+live)}</span></div>`;
   const last=S.log[0]?`<div class="last">${esc(S.log[0])}</div>`:'';
   const undoB=undo?`<button data-undo="1">↶ Annulla</button>`:'';
   if(S.phase==='over'){
     const w=P().find(p=>p.stack>0);
-    return `<div class="turn">${w?esc(w.name)+' vince la partita!':'Partita finita'}<small>Fate rientrare qualcuno o ricominciate</small></div>
-      <button class="braise" data-new="1">${confirmNew?'Conferma: nuova partita':'Nuova partita'}</button>`;
+    return `<div class="turn">${w?esc(w.name)+' vince la partita!':'Partita finita'}<small>${canManage()?'Fate rientrare qualcuno o ricominciate':'Aspettate il banco'}</small></div>
+      <button class="braise" data-new="1" ${canManage()?'':'hidden'}>${confirmNew?'Conferma: nuova partita':'Nuova partita'}</button>`;
   }
   if(S.phase==='showdown'){
     const pt=S.pots[S.potK];const ok=S.picks[S.potK].length>0;
-    return `<div class="tip"><b>Showdown</b> · mostrate le carte</div>
+    return `${say('<b>Showdown</b> · mostrate le carte')}
       <div class="pot">${chips(pt.amount,12)}<span>${fmt(pt.amount)}</span></div>
-      <div class="turn">${potLabel(S.potK)}<small>Toccate chi ha vinto (pareggio: più di uno)</small></div>
-      <div class="r2"><button class="braise" data-confirm="1" ${ok?'':'disabled'}>Assegna</button>${undoB||'<span></span>'}</div>`;
+      <div class="turn">${potLabel(S.potK)}<small>${canManage()?'Toccate chi ha vinto (pareggio: più di uno)':'Il banco sta assegnando il piatto'}</small></div>
+      ${canManage()?'':'<!--'}<div class="r2"><button class="braise" data-confirm="1" ${ok?'':'disabled'}>Assegna</button>${undoB||'<span></span>'}</div>${canManage()?'':'-->'}`;
   }
   if(S.phase==='done'){
     const r=S.result;
     const names=[...new Set(r.pots.filter(p=>!p.back||r.pots.length===1).flatMap(p=>p.winners))].map(i=>esc(P()[i].name));
     const detail=r.pots.length>1?r.pots.map(pt=>`${pt.label}: ${fmt(pt.amount)} → ${pt.winners.map(i=>esc(P()[i].name)).join(' e ')}`).join('<br>'):`${fmt(r.pots[0].amount)} fiches`;
     return `<div class="turn">${names.join(' e ')} ${names.length>1?'vincono':'vince'}<small>${detail}</small></div>
-      <button class="braise" data-next="1" style="width:100%">Prossima mano</button>
-      <div class="pres"><button data-blinds="1">Bui ${blindsText()} · regole</button></div>`;
+      ${canManage()?`<button class="braise" data-next="1" style="width:100%">Prossima mano</button>
+      <div class="pres"><button data-blinds="1">Bui ${blindsText()} · regole</button></div>`:'<div class="tip">Aspettate che il banco dia la prossima mano</div>'}`;
   }
   const p=P()[S.cur];
-  if(S.online&&S.cur!==mySeat()&&actFor!==S.cur)
-    return `<div class="tip"><b>${STREETS[st]}</b> · ${TIP[st]}</div>${potH}
+  if(S.online&&S.cur!==mySeat()&&actFor!==S.cur&&!isBanco())
+    return `${say(`<b>${STREETS[st]}</b> · ${TIP[st]}`)}${potH}
     <div class="turn">Tocca a ${esc(p.name)}<small>${mySeat()>=0?'Aspetta il tuo turno':'Stai guardando la partita'}</small></div>
-    <div class="pres"><button data-actfor="${S.cur}">Gioca al posto di ${esc(p.name)}</button></div>${last}`;
+    ${canManage()?`<div class="pres"><button data-actfor="${S.cur}">Gioca al posto di ${esc(p.name)}</button></div>`:''}${last}`;
   const toCall=Math.min(S.curBet-p.bet,p.stack);
   const maxTo=p.bet+p.stack;
   const minTo=Math.min(S.curBet===0?minBet():S.curBet+S.minRaise,maxTo);
@@ -2751,8 +2762,8 @@ function renderCenter(){
   const potTo=Math.max(minTo,Math.min(maxTo,S.curBet+pot+toCall));
   const halfTo=Math.max(minTo,Math.min(maxTo,S.curBet+Math.floor((pot+toCall)/2)));
   const word=S.curBet===0?'Punta':'Rilancia a';
-  return `<div class="tip"><b>${STREETS[st]}</b> · ${TIP[st]}</div>${potH}
-    <div class="turn">${S.online&&S.cur===mySeat()?'Tocca a te!':'Tocca a '+esc(p.name)}<small>${fmt(p.stack)} fiches · ${toCall>0?`per vedere: <span class="tc">${fmt(toCall)}</span>`:'puoi fare check'}</small></div>
+  return `${say(`<b>${STREETS[st]}</b> · ${TIP[st]}`)}${potH}
+    <div class="turn">${S.online&&S.cur===mySeat()?'Tocca a te!':'Tocca a '+esc(p.name)}${isBanco()?'<small>Puoi giocare tu per lui, o aspettare che lo faccia dal suo telefono</small>':''}<small>${fmt(p.stack)} fiches · ${toCall>0?`per vedere: <span class="tc">${fmt(toCall)}</span>`:'puoi fare check'}</small></div>
     <div class="r2"><button class="bfold" data-act="fold">Passa</button>
       ${toCall>0?`<button class="bcall" data-act="call">${toCall>=p.stack?'All-in ':'Vedi '}${fmt(toCall)}</button>`:`<button class="bcall" data-act="check">Check</button>`}</div>
     ${canRaise?`<form class="betrow" id="betf" novalidate><input id="amt" type="text" inputmode="decimal" autocomplete="off" value="${fmt(minTo)}" aria-label="${word} (totale)"><button class="braise" type="submit">${word}</button></form>
@@ -2763,7 +2774,7 @@ function renderCenter(){
 function renderHeader(){
   if(!S){hbar.innerHTML='';return}
   const ms=mySeat();
-  hbar.innerHTML=`${S.online?`<span class="hm">${esc(net||('Tavolo '+(room||'')+(isHost?' · '+conns.filter(c=>c.open).length+' collegati':'')))}</span><button class="ghost" data-invite="1">Invita</button><button class="ghost" data-seats="1">${ms>=0?esc(P()[ms].name):'Chi sei?'}</button>`:`<span class="hm">${esc(net)}${net?' · ':''}Mano ${S.hand}</span>`}<button class="ghost" data-blinds="1">Regole<span class="hd"> · bui ${blindsText()}${S.maxR?` · max ${S.maxR} rilanci`:''}</span></button><button class="ghost" data-new="1">${confirmNew?'Conferma?':(S.online&&!isHost?'Esci':'Nuova partita')}</button>`;
+  hbar.innerHTML=`${S.online?`<span class="hm">${esc(net||('Tavolo '+(room||'')+(isHost?' · '+conns.filter(c=>c.open).length+' collegati':'')))}</span><button class="ghost" data-invite="1">Invita</button><button class="ghost" data-seats="1">${isBanco()?'Banco':ms>=0?esc(P()[ms].name):'Chi sei?'}</button>`:`<span class="hm">${esc(net)}${net?' · ':''}Mano ${S.hand}</span>`}<button class="ghost" data-blinds="1" ${canManage()?'':'hidden'}>Regole<span class="hd"> · bui ${blindsText()}${S.maxR?` · max ${S.maxR} rilanci`:''}</span></button><button class="ghost" data-new="1">${confirmNew?'Conferma?':(S.online&&!isHost?'Esci':'Nuova partita')}</button>`;
 }
 
 function renderSetup(){
@@ -2818,14 +2829,14 @@ function render(){
   if(!document.getElementById('ctr')){app.innerHTML=`<div class="felt"></div><div id="seats"></div><div class="center" id="ctr"></div>`;lastSeatsH=lastCtrH=''}
   const sh=renderSeats();if(sh!==lastSeatsH){document.getElementById('seats').innerHTML=sh;lastSeatsH=sh}
   const ch=renderCenter();if(ch!==lastCtrH){document.getElementById('ctr').innerHTML=ch;lastCtrH=ch}
-  const n=P().length,target=!S.online&&S.phase==='play'&&S.cur>=0?360*S.cur/n:0;
+  const n=P().length,target=(!S.online||isBanco())&&S.phase==='play'&&S.cur>=0?360*S.cur/n:0;
   rot+=((target-rot)%360+540)%360-180;
   fitCenter();
   save();sync();
   const mine=S.online&&S.phase==='play'&&S.cur>=0&&S.cur===mySeat();
   if(mine&&!wasMine){try{navigator.vibrate&&navigator.vibrate(200)}catch(e){}}
   wasMine=mine;
-  if(S.online&&mySeat()<0&&!spectate&&!modal.innerHTML)openSeats();
+  if(S.online&&mySeat()<0&&!isBanco()&&!spectate&&!modal.innerHTML)openSeats();
 }
 
 function readSetup(){
@@ -2857,10 +2868,13 @@ document.addEventListener('click',e=>{
   if(d.close!==undefined&&(b.tagName==='BUTTON'||e.target===b)){modal.innerHTML='';return}
   if(d.saveb){readBlinds(S);log(`Bui: ${blindsText()}${S.maxR?`, max ${S.maxR} rilanci`:''}`);modal.innerHTML='';render();return}
   if(d.dbl){for(const id of['b-sb','b-bb']){const el=document.getElementById(id);el.value=(parseInt(el.value,10)||1)*2}return}
-  if(d.blinds){openBlinds();return}
+  if(d.blinds){if(canManage())openBlinds();return}
   if(d.seats){openSeats();return}
-  if(d.claim!==undefined){const i=+d.claim;S.claims=S.claims||{};for(const k in S.claims)if(S.claims[k]===ME)delete S.claims[k];
-    if(i>=0){S.claims[i]=ME;spectate=false}else spectate=true;modal.innerHTML='';render();return}
+  if(d.claim!==undefined){S.claims=S.claims||{};for(const k in S.claims)if(S.claims[k]===ME)delete S.claims[k];
+    if(S.bancoDev===ME)delete S.bancoDev;
+    if(d.claim==='banco'){S.bancoDev=ME;spectate=false;log('Il banco gestisce il tavolo')}
+    else{const i=+d.claim;if(i>=0){S.claims[i]=ME;spectate=false}else spectate=true}
+    modal.innerHTML='';render();return}
   if(d.actfor!==undefined){actFor=+d.actfor;render();return}
   if(d.invite){openInvite();return}
   if(d.copy){const u=inviteUrl();try{navigator.clipboard.writeText(u).then(()=>{b.textContent='Copiato!'},()=>{b.textContent='Copia a mano il link sopra'})}catch(x){b.textContent='Copia a mano il link sopra'}return}
