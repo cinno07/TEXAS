@@ -2538,7 +2538,10 @@ function openSeats(){
     <div class="row"><button class="ghost" data-claim="-1">Guardo soltanto</button></div></div></div>`;
 }
 
+let lastSeatsH='',lastCtrH='';
+const typing=()=>{const a=document.activeElement;return a&&a.tagName==='INPUT'&&a.type!=='checkbox'&&a.type!=='radio'};
 function fitCenter(){const c=document.getElementById('ctr');if(!c)return;
+  if(typing()&&c.contains(document.activeElement))return;
   const t=rot*Math.PI/180,w=c.offsetWidth,h=c.offsetHeight,cs=Math.abs(Math.cos(t)),sn=Math.abs(Math.sin(t));
   const aw=app.clientWidth*.68,ah=app.clientHeight*.64;
   const k=Math.min(1,aw/(w*cs+h*sn),ah/(w*sn+h*cs));
@@ -2781,6 +2784,7 @@ function renderSetup(){
 }
 function setupBoxes(){
   const j=document.getElementById('joinbox'),m=document.getElementById('modebox');if(!j||!m)return;
+  const ji=document.getElementById('jcode');if(ji&&document.activeElement===ji){const sm=j.querySelector('small');if(sm)sm.textContent=joinErr||net||'';return}
   j.innerHTML=`<form class="join" id="joinf" novalidate><div><b>Hai un codice tavolo?</b><small>${esc(joinErr||(room&&!isHost&&!S?net:'Entra nella partita che ha creato un amico'))}</small></div>
     <div class="jr"><input id="jcode" value="${esc(room&&!isHost?room:'')}" maxlength="6" autocomplete="off" autocapitalize="characters" placeholder="CODICE" aria-label="Codice tavolo"><button class="braise" type="submit">Entra</button></div></form>`;
   m.innerHTML=`<div class="mode" role="radiogroup" aria-label="Come giocate">
@@ -2811,9 +2815,9 @@ function render(){
   if(!S){renderSetup();return}
   if(actFor!==S.cur)actFor=-1;
   document.body.classList.add('game');renderHeader();
-  if(!document.getElementById('ctr'))app.innerHTML=`<div class="felt"></div><div id="seats"></div><div class="center" id="ctr"></div>`;
-  document.getElementById('seats').innerHTML=renderSeats();
-  document.getElementById('ctr').innerHTML=renderCenter();
+  if(!document.getElementById('ctr')){app.innerHTML=`<div class="felt"></div><div id="seats"></div><div class="center" id="ctr"></div>`;lastSeatsH=lastCtrH=''}
+  const sh=renderSeats();if(sh!==lastSeatsH){document.getElementById('seats').innerHTML=sh;lastSeatsH=sh}
+  const ch=renderCenter();if(ch!==lastCtrH){document.getElementById('ctr').innerHTML=ch;lastCtrH=ch}
   const n=P().length,target=!S.online&&S.phase==='play'&&S.cur>=0?360*S.cur/n:0;
   rot+=((target-rot)%360+540)%360-180;
   fitCenter();
@@ -2877,6 +2881,7 @@ document.addEventListener('click',e=>{
   if(d.rebuy){const p=P()[+d.rebuy];p.stack+=S.start;p.out=false;log(`${p.name} rientra con ${fmt(S.start)}`);if(S.phase==='over')startHand();else render();return}
 });
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&modal.innerHTML)modal.innerHTML=''});
+document.addEventListener('focusout',()=>setTimeout(fitCenter,350));
 
 setup=loadSetup();
 S=load();
