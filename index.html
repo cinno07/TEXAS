@@ -125,6 +125,13 @@ button.seat{cursor:pointer;border-style:dashed;border-color:#e9b94999}
 .frow input{width:100%;min-height:40px}
 .bopts{max-height:90vh;overflow:auto}
 .bopts .dtop h2{margin:0}
+.board i.next{box-shadow:inset 0 0 0 2px var(--gold);animation:blink 1s ease-in-out infinite alternate}
+@keyframes blink{from{opacity:.35}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){.board i.next{animation:none}}
+.dealt{width:100%;min-height:52px;font-size:17px}
+.orow{display:grid;grid-template-columns:24px minmax(0,1fr) auto auto;gap:8px;align-items:center;margin-bottom:6px}
+.orow b{color:var(--gold)}
+.orow .pre{width:44px;padding:0}
 .seatlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}
 .seatlist small{font-weight:400;color:var(--mute)}
 .start{background:var(--gold);color:#1a1205;width:100%;font-size:18px;min-height:52px;margin-top:6px}
@@ -2623,6 +2630,7 @@ function newGame(){
 function post(i,amt){const p=P()[i];const a=Math.min(amt,p.stack);p.stack-=a;p.bet+=a;p.total+=a;if(p.stack===0)p.allin=true;return a}
 
 function startHand(){
+  S.wait=null;
   P().forEach(p=>{p.out=p.stack<=0;Object.assign(p,{bet:0,total:0,folded:false,allin:false,acted:false,last:''})});
   const live=P().filter(p=>!p.out);
   if(live.length<2){S.phase='over';S.cur=-1;render();return}
@@ -2636,8 +2644,9 @@ function startHand(){
   const lastPoster=S.bbOn?bbI:(S.sbOn?sbI:S.dealer);
   S.curBet=Math.max(...P().map(p=>p.bet));S.minRaise=minBet();
   log(`— Mano ${S.hand}: mazziere ${P()[S.dealer].name}, bui ${blindsText()}`);
-  S.sayStreet=`Nuova mano! Mazziere ${P()[S.dealer].name}: date 2 carte a testa.`;
-  S.cur=lastPoster;undo=null;advance();
+  S.wait={k:'deal',from:lastPoster};S.cur=-1;S.sayStreet='';undo=null;
+  S.say=`Nuova mano! Mazziere ${P()[S.dealer].name}. Banco, dai 2 carte a testa e tocca Fatto.`;
+  render();
 }
 
 function advance(){
@@ -2655,16 +2664,25 @@ function nextStreet(){
   P().forEach(p=>{p.bet=0;p.acted=false;if(!p.folded&&!p.allin&&!p.out)p.last=''});
   S.curBet=0;S.minRaise=minBet();S.raises=0;S.street++;
   const acting=P().filter(canAct);
-  if(S.street>=4||acting.length<2){if(S.street<4&&acting.length<2)S.sayAll=true;return toShowdown()}
-  log(STREETS[S.street]);
-  S.sayStreet=['','Giro chiuso! Girate il flop: 3 carte.','Giro chiuso! Girate il turn: 1 carta.','Giro chiuso! Girate il river: l\'ultima carta.'][S.street];
-  S.cur=S.dealer;advance();
+  if(S.street>=4)return toShowdown();
+  S.cur=-1;
+  if(acting.length<2){S.wait={k:'runout',from:S.street};S.say='Tutti all-in! Banco, gira tutte le carte rimaste e tocca Fatto.';render();return}
+  S.wait={k:'street'};log(STREETS[S.street]);
+  S.say='Giro chiuso! Banco, '+['','gira il flop: 3 carte','gira il turn: 1 carta','gira il river: l\'ultima carta'][S.street]+', poi tocca Fatto.';
+  render();
 }
 
+function dealt(){
+  const w=S.wait;if(!w)return;snap();S.wait=null;
+  if(w.k==='runout'){S.street=4;return toShowdown()}
+  if(w.k==='deal'){S.sayStreet='Carte date!';S.cur=w.from;return advance()}
+  S.sayStreet=['','Flop girato!','Turn girato!','River girato!'][S.street]||'';
+  S.cur=S.dealer;advance();
+}
 function act(type,to){
   snap();msg='';
   const i=S.cur,p=P()[i];if(!p)return;
-  if(type==='fold'){p.folded=true;p.last='Passa';log(`${p.name} passa`)}
+  if(type==='fold'){p.folded=true;p.last='Fold';log(`${p.name} fa fold`)}
   else if(type==='check'){p.last='Check';log(`${p.name} fa check`)}
   else if(type==='call'){const a=post(i,S.curBet-p.bet);p.last=p.allin?'All-in':`Vede ${fmt(a)}`;log(`${p.name} vede ${fmt(a)}${p.allin?' (all-in)':''}`)}
   else if(type==='raise'){
@@ -2695,7 +2713,7 @@ function toShowdown(){
   S.picks=S.pots.map(pt=>pt.elig.length===1?[...pt.elig]:[]);
   S.potK=0;skipSingles();
   log('Showdown');
-  S.say=(S.sayAll?'Tutti all-in: girate tutte le carte rimaste. ':'Giro chiuso! ')+'Showdown: mostrate le carte.';S.sayAll=false;
+  S.say='Showdown! Mostrate le carte. Banco, tocca chi ha vinto.';
   if(S.potK>=S.pots.length)return award();
   render();
 }
@@ -2723,7 +2741,7 @@ function award(){
 function winUncontested(i){
   const amt=P().reduce((a,p)=>a+p.total,0);P()[i].stack+=amt;S.cur=-1;
   log(`${P()[i].name} vince ${fmt(amt)}`);
-  S.say=`Tutti gli altri hanno passato: ${P()[i].name} prende ${fmt(amt)}. Raccogliete le carte, si riparte!`;
+  S.say=`Tutti gli altri hanno fatto fold: ${P()[i].name} prende ${fmt(amt)}. Raccogliete le carte, si riparte!`;
   S.result={pots:[{label:'Piatto',amount:amt,winners:[i],back:false}]};
   S.phase='done';render();
 }
@@ -2735,9 +2753,12 @@ function dealerLine(){
   return S.say||'Benvenuti al tavolo!';
 }
 function renderDealer(){
-  const st=Math.min(S.street,4),turned=S.phase==='play'||S.phase==='showdown'?[0,3,4,5,5][st]:0;
+  const st=Math.min(S.street,4),live=S.phase==='play'||S.phase==='showdown';
+  const want=live?[0,3,4,5,5][st]:0,w=S.wait;
+  const turned=w?(w.k==='street'?[0,0,3,4][st]:w.k==='runout'?[0,3,4,5,5][w.from-1>=0?w.from-1:0]:0):want;
+  const goal=w?(w.k==='runout'?5:w.k==='street'?want:0):want;
   const inPlay=P().reduce((a,p)=>a+p.stack+p.total,0);
-  const slots=[0,1,2,3,4].map(k=>`<i class="${k<turned?'up':''}"></i>`).join('');
+  const slots=[0,1,2,3,4].map(k=>`<i class="${k<turned?'up':k<goal?'next':''}"></i>`).join('');
   return `<div class="dbox">
     <div class="dtop">${dealerSVG(40)}<div class="dname"><b>Banco</b><small>${fmt(inPlay)} fiches in gioco</small></div>
     ${canManage()?'<button class="dopt" data-bopts="1">Opzioni</button>':''}</div>
@@ -2745,13 +2766,35 @@ function renderDealer(){
     <div class="tray">${chips(inPlay,12)}</div></div></div>
     <div class="bubble" aria-live="polite">${esc(dealerLine())}</div>`;
 }
+let seatDraft=null;
+const canSeat=()=>S&&(S.phase==='done'||S.phase==='over');
+function orderRows(){
+  if(!seatDraft||seatDraft.length!==P().length)seatDraft=P().map((p,i)=>i);
+  return seatDraft.map((o,k)=>`<div class="orow"><b>${k+1}</b><span>${esc(P()[o].name)}</span>${canSeat()?`<button class="pre" data-mv="${k}:-1" ${k===0?'disabled':''} aria-label="Su">↑</button><button class="pre" data-mv="${k}:1" ${k===seatDraft.length-1?'disabled':''} aria-label="Giù">↓</button>`:''}</div>`).join('');
+}
+function applyOrder(order){
+  const old=P(),map={};order.forEach((o,ni)=>map[o]=ni);
+  if(order.every((o,i)=>o===i))return;
+  snap();
+  S.players=order.map(o=>old[o]);
+  const nc={};for(const k in (S.claims||{}))if(map[k]!==undefined)nc[map[k]]=S.claims[k];S.claims=nc;
+  if(S.dealer>=0)S.dealer=map[S.dealer];
+  if(S.result)S.result.pots.forEach(p=>p.winners=p.winners.map(i=>map[i]));
+  S.pots=null;S.picks=null;
+  log('Il banco ha cambiato i posti');S.say='Posti cambiati: '+P().map(p=>p.name).join(', ')+'.';
+}
 function openBopts(){
+  seatDraft=null;
   if(!S||!canManage())return;
   modal.innerHTML=`<div class="modal" data-close="1"><div class="box bopts" role="dialog" aria-label="Opzioni del banco">
     <div class="dtop">${dealerSVG(44)}<h2>Opzioni del banco</h2></div>
     <div class="row">${S.phase==='done'?'<button class="braise" data-next="1" data-close="1">Prossima mano</button>':''}
       ${undo?'<button class="ghost" data-undo="1" data-close="1">↶ Annulla ultima mossa</button>':''}
       <button class="ghost" data-blinds="1">Bui e rilanci (${blindsText()})</button></div>
+    <h3 class="h3" style="margin-top:16px">Posti al tavolo</h3>
+    <p>In senso orario partendo dalla destra del banco, come siete seduti davvero.${canSeat()?'':' Si possono cambiare a fine mano.'}</p>
+    <div id="olist">${orderRows()}</div>
+    ${canSeat()?'<div class="row"><button class="ghost" data-osave="1">Salva posti</button></div>':''}
     <h3 class="h3" style="margin-top:16px">Fiches dei giocatori</h3>
     <p>Correggi le fiches di qualcuno o dagliene altre dal banco.</p>
     ${P().map((p,i)=>`<div class="frow"><span>${esc(p.name)}</span><input id="bs-${i}" inputmode="numeric" value="${p.stack}" aria-label="Fiches di ${esc(p.name)}"><button class="pre" data-plus="${i}">+${fmt(S.start)}</button></div>`).join('')}
@@ -2760,14 +2803,14 @@ function openBopts(){
   </div></div>`;
 }
 
-function seatAngle(vi,n){const h=Math.floor(n/2),step=n<=2?160:270/n;return 90+(((vi+h)%n)-h)*step}
+function seatAngle(vi,n){return 305+(vi+.5)*290/n}
 function seatPos(i,n,r){const a=seatAngle(i,n)*Math.PI/180;return[50+r[0]*Math.cos(a),57+r[1]*Math.sin(a)*(37/41)]}
 
 function renderSeats(){
   const n=P().length,winners=new Set(S.phase==='done'&&S.result?S.result.pots.flatMap(p=>p.winners):[]);
   const picking=S.phase==='showdown'?S.pots[S.potK]:null;
   let seats='',bets='';
-  const off=isBanco()?0:Math.max(0,mySeat());
+  const off=0;
   P().forEach((p,i)=>{
     const vi=(i-off+n)%n;
     const[x,y]=seatPos(vi,n,[44,41]);
@@ -2778,7 +2821,7 @@ function renderSeats(){
     seats+=`<${tag} class="seat ${i===S.cur?'turnon':''} ${(p.folded||p.out)&&!rb?'fold':''} ${winners.has(i)?'win':''}" style="left:clamp(40px,${x}%,calc(100% - 40px));top:${y}%"
       ${pick?`data-who="${i}" aria-pressed="${S.picks[S.potK].includes(i)}"`:''}>
       ${i===S.dealer&&!p.out?'<span class="dbtn">D</span>':''}
-      <div class="nm">${esc(p.name)}${S.online&&i===mySeat()?' (tu)':''}</div><div class="st">${fmt(p.stack)}</div>${(S.phase==='play'||S.phase==='showdown')&&!p.out&&!p.folded?'<div class="hole"><i></i><i></i></div>':''}<div class="sch">${chips(p.stack,6)}</div><div class="lab">${esc(lab||'')}</div>${p.bet>0?`<div class="sbet">${chips(p.bet,4)}${fmt(p.bet)}</div>`:''}${rb}</${tag}>`;
+      <div class="nm">${esc(p.name)}${S.online&&i===mySeat()?' (tu)':''}</div><div class="st">${fmt(p.stack)}</div>${(S.phase==='play'||S.phase==='showdown')&&!(S.wait&&S.wait.k==='deal')&&!p.out&&!p.folded?'<div class="hole"><i></i><i></i></div>':''}<div class="sch">${chips(p.stack,6)}</div><div class="lab">${esc(lab||'')}</div>${p.bet>0?`<div class="sbet">${chips(p.bet,4)}${fmt(p.bet)}</div>`:''}${rb}</${tag}>`;
     if(p.bet>0){const[bx,by]=seatPos(vi,n,[33,30]);bets+=`<div class="betchip" style="left:${bx}%;top:${by}%">${chips(p.bet)}${fmt(p.bet)}</div>`}
   });
   return bets+seats;
@@ -2812,6 +2855,12 @@ function renderCenter(){
       ${canManage()?`<button class="braise" data-next="1" style="width:100%">Prossima mano</button>
       <div class="pres"><button data-blinds="1">Bui ${blindsText()} · regole</button></div>`:'<div class="tip">Aspettate che il banco dia la prossima mano</div>'}`;
   }
+  if(S.wait){
+    const lab={deal:'carte date',street:['','flop girato','turn girato','river girato'][S.street],runout:'carte girate'}[S.wait.k];
+    return `${say(`<b>${STREETS[st]}</b>`)}${potH}
+      <div class="turn">${{deal:'Il banco dà le carte',street:'Il banco gira '+['','il flop','il turn','il river'][S.street],runout:'Il banco gira le carte rimaste'}[S.wait.k]}<small>${canManage()?'Quando hai finito tocca Fatto':'Aspettate il banco'}</small></div>
+      ${canManage()?`<button class="braise dealt" data-dealt="1">Fatto: ${lab}</button>`:''}${undoB?`<div class="pres">${undoB}</div>`:''}${last}`;
+  }
   const p=P()[S.cur];
   if(S.online&&S.cur!==mySeat()&&actFor!==S.cur&&!isBanco())
     return `${say(`<b>${STREETS[st]}</b> · ${TIP[st]}`)}${potH}
@@ -2828,7 +2877,7 @@ function renderCenter(){
   const word=S.curBet===0?'Punta':'Rilancia a';
   return `${say(`<b>${STREETS[st]}</b> · ${TIP[st]}`)}${potH}
     <div class="turn">${S.online&&S.cur===mySeat()?'Tocca a te!':'Tocca a '+esc(p.name)}${isBanco()?'<small>Puoi giocare tu per lui, o aspettare che lo faccia dal suo telefono</small>':''}<small>${fmt(p.stack)} fiches · ${toCall>0?`per vedere: <span class="tc">${fmt(toCall)}</span>`:'puoi fare check'}</small></div>
-    <div class="r2"><button class="bfold" data-act="fold">Passa</button>
+    <div class="r2"><button class="bfold" data-act="fold">Fold</button>
       ${toCall>0?`<button class="bcall" data-act="call">${toCall>=p.stack?'All-in ':'Vedi '}${fmt(toCall)}</button>`:`<button class="bcall" data-act="check">Check</button>`}</div>
     ${canRaise?`<form class="betrow" id="betf" novalidate><input id="amt" type="text" inputmode="decimal" autocomplete="off" value="${fmt(minTo)}" aria-label="${word} (totale)"><button class="braise" type="submit">${word}</button></form>
     <div class="pres"><button type="button" data-pre="${minTo}">Min ${fmt(minTo)}</button><button type="button" data-pre="${halfTo}">½ piatto</button><button type="button" data-pre="${potTo}">Piatto</button><button type="button" data-pre="${maxTo}">All-in</button>${undoB}</div>`:`<div class="tip">${capped?`Rilanci finiti per questo giro (${S.maxR}/${S.maxR})`:''}</div><div class="pres">${undoB}</div>`}
@@ -2894,7 +2943,7 @@ function render(){
   const dh=renderDealer();if(dh!==lastDealerH){document.getElementById('dealer').innerHTML=dh;lastDealerH=dh}
   const sh=renderSeats();if(sh!==lastSeatsH){document.getElementById('seats').innerHTML=sh;lastSeatsH=sh}
   const ch=renderCenter();if(ch!==lastCtrH){document.getElementById('ctr').innerHTML=ch;lastCtrH=ch}
-  const n=P().length,target=(!S.online||isBanco())&&S.phase==='play'&&S.cur>=0?seatAngle(S.cur,n)-90:0;
+  const n=P().length,target=!S.online&&S.phase==='play'&&S.cur>=0?seatAngle(S.cur,n)-90:0;
   rot+=((target-rot)%360+540)%360-180;
   fitCenter();
   save();sync();
@@ -2936,6 +2985,9 @@ document.addEventListener('click',e=>{
   if(d.blinds){if(canManage())openBlinds();return}
   if(d.seats){openSeats();return}
   if(d.bopts){openBopts();return}
+  if(d.mv){const[k,dir]=d.mv.split(':').map(Number);const j=k+dir;if(seatDraft&&j>=0&&j<seatDraft.length){[seatDraft[k],seatDraft[j]]=[seatDraft[j],seatDraft[k]];document.getElementById('olist').innerHTML=orderRows()}return}
+  if(d.osave){if(canManage()&&canSeat()&&seatDraft){applyOrder(seatDraft);seatDraft=null;modal.innerHTML='';render()}return}
+  if(d.dealt){if(canManage())dealt();return}
   if(d.plus!==undefined){const el=document.getElementById('bs-'+d.plus);if(el)el.value=(parseAmt(el.value)||0)+S.start;return}
   if(d.bsave){if(!canManage())return;snap();let ch=[];P().forEach((p,i)=>{const el=document.getElementById('bs-'+i);const v=el?parseAmt(el.value):NaN;if(v>=0&&v!==p.stack){ch.push(`${p.name} ${fmt(p.stack)}→${fmt(v)}`);p.stack=v;if(v>0)p.out=false}});
     if(ch.length){log('Banco: '+ch.join(', '));S.say='Il banco ha sistemato le fiches: '+ch.join(', ')+'.'}modal.innerHTML='';render();return}
