@@ -23,7 +23,7 @@ h1{font:400 clamp(20px,3.4vw,28px)/1.05 "DM Serif Display",serif;margin:0;color:
 .hbar{display:flex;align-items:center;gap:6px;color:var(--mute);font-size:13px;text-align:end}
 .hbar button{min-height:36px;font-size:14px;white-space:nowrap;padding:0 11px}
 .ghost{background:transparent;border:1px solid #3a3a30;font-weight:600}
-main{flex:1;min-height:0;position:relative;width:100%;max-width:1400px;margin:0 auto}
+main{flex:1;min-height:0;position:relative;overflow:hidden;width:100%;max-width:1400px;margin:0 auto}
 @media(max-width:520px){body.game h1{display:none}body.game header{justify-content:flex-end}.hbar .hm{display:none}}
 
 /* ---------- tavolo realistico ---------- */
@@ -2949,17 +2949,23 @@ function winUncontested(i){
 /* =====================================================================
    Disegno del tavolo in prospettiva: chi guarda è sempre in basso
    ===================================================================== */
-const TILT=40;
+const TILT=30;
 let lastDockH='',G=null;
 const typing=()=>{const a=document.activeElement;return a&&a.tagName==='INPUT'&&a.type!=='checkbox'&&a.type!=='radio'};
 function geom(){
+  const n=P().length,m=n+(hasBanco()?1:0);
+  for(const k of [1,.7,.45,.2,0]){const g=geom1(k);if(!g.cut)return g;
+    const a=g.angAt(1/m),[,y,f]=g.at(Math.cos(a)*.95,Math.sin(a)*.95);if(y+62*f<=g.H||k===0)return g}
+}
+function geom1(K){
   const W=app.clientWidth,H=app.clientHeight,t=TILT*Math.PI/180,s=Math.sin(t),c=Math.cos(t);
-  const PP=Math.max(650,Math.max(W,H)*1.15),narrow=W<640;
-  const mt=narrow?58:64,mb=narrow?30:46,mx=narrow?38:72;
+  const PP=Math.max(1000,Math.max(W,H)*2),narrow=W<640,cut=dockSlot();
+  /* il bordo vicino a te esce un po' dallo schermo, come quando sei seduto al tavolo */
+  const mt=narrow?50:58,mb=cut&&K>0?-H*(narrow?.2:.14)*K:(narrow?26:40),mx=narrow?42:64;
   const pr=(x,y)=>{const f=PP/(PP-y*s);return[x*f,y*c*f,f]};
   let rx=W/2-mx,ry=Math.max(60,(H-mt-mb)/2/c);
   for(let it=0;it<8;it++){let X=0,Y0=1e9,Y1=-1e9;
-    for(let k=0;k<72;k++){const a=k/72*2*Math.PI,[x,y]=pr(rx*Math.cos(a),ry*Math.sin(a));X=Math.max(X,Math.abs(x));Y0=Math.min(Y0,y);Y1=Math.max(Y1,y)}
+    for(let k=0;k<72;k++){const a=k/72*2*Math.PI,[x,y]=pr(rx*Math.cos(a),ry*Math.sin(a));if(!cut||Math.sin(a)<.55)X=Math.max(X,Math.abs(x));Y0=Math.min(Y0,y);Y1=Math.max(Y1,y)}
     rx*=(W/2-mx)/X;ry*=Math.max(60,H-mt-mb)/(Y1-Y0);}
   let Y0=1e9;for(let k=0;k<72;k++){const a=k/72*2*Math.PI;Y0=Math.min(Y0,pr(rx*Math.cos(a),ry*Math.sin(a))[1])}
   const oy=mt-Y0,cx=W/2;
@@ -2968,7 +2974,7 @@ function geom(){
   for(let j=1;j<=N;j++){const a=Math.PI/2+j/N*2*Math.PI,q=pr(rx*R*Math.cos(a),ry*R*Math.sin(a));cum.push(cum[j-1]+Math.hypot(q[0]-prev[0],q[1]-prev[1]));prev=q}
   const L=cum[N];
   const angAt=fr=>{fr=((fr%1)+1)%1;const t=fr*L;let j=1;while(j<N&&cum[j]<t)j++;const u=(t-cum[j-1])/((cum[j]-cum[j-1])||1);return Math.PI/2+(j-1+u)/N*2*Math.PI};
-  return{W,H,PP,rx,ry,cx,oy,narrow,angAt,at:(u,v)=>{const[x,y,f]=pr(u*rx,v*ry);return[cx+x,oy+y,f]}};
+  return{W,H,PP,rx,ry,cx,oy,narrow,angAt,cut:cut&&K>0,at:(u,v)=>{const[x,y,f]=pr(u*rx,v*ry);return[cx+x,oy+y,f]}};
 }
 const hasBanco=()=>!S.online||!!S.bancoDev;
 const slotOf=i=>hasBanco()?i+1:i;
@@ -2999,7 +3005,7 @@ function renderTable(){
   const winners=new Set(S.phase==='done'&&S.result?S.result.pots.flatMap(p=>p.winners):[]);
   const picking=S.phase==='showdown'?S.pots[S.potK]:null;
   let out=`<div class="tilt" style="left:${px(g.cx-g.rx)};top:${px(g.oy-g.ry)};width:${px(2*g.rx)};height:${px(2*g.ry)};transform:perspective(${g.PP|0}px) rotateX(${TILT}deg)"><div class="rim"></div><div class="wood"></div><div class="felt"><div class="logo">Fiches Hold'em</div></div></div>`;
-  const R=.95,sz=g.narrow?(m>8?.8:m>6?.88:1):1;
+  const R=.95,sz=g.narrow?(m>8?.86:m>6?.95:1.12):1.1;
   const place=(k,r,dx=0)=>{const a=slotAng(k,m)+dx;const q=g.at(Math.cos(a)*r,Math.sin(a)*r);q[2]*=sz;return q};
   if(hasBanco()&&!(skipV&&vs===0)){
     const[x,y,f]=place(0,R);const off=S.online&&S.bancoDev&&!presence.includes(S.bancoDev);
@@ -3007,9 +3013,10 @@ function renderTable(){
   }
   P().forEach((p,i)=>{
     const k=slotOf(i);
-    if(p.stack>0&&!p.out){const[x,y,f]=place(k,.74,.16);out+=`<div class="stk" style="left:${px(x)};top:${px(y)};--f:${f.toFixed(3)}">${chips(p.stack,7,.85)}</div>`}
-    if(p.bet>0){const[x,y,f]=place(k,.55);out+=`<div class="betchip" style="left:${px(x)};top:${px(y)};--f:${f.toFixed(3)}">${chips(p.bet,5,.85)}<span>${fmt(p.bet)}</span></div>`}
-    if(i===S.dealer&&!p.out){const[x,y,f]=place(k,.72,-.2);out+=`<span class="dbtn tb" style="left:${px(x)};top:${px(y)};--f:${f.toFixed(3)}">D</span>`}
+    const me=skipV&&k===vs;
+    if(p.stack>0&&!p.out){const[x,y,f]=place(k,me?.6:.74,me?.35:.16);out+=`<div class="stk" style="left:${px(x)};top:${px(y)};--f:${f.toFixed(3)}">${chips(p.stack,7,.85)}</div>`}
+    if(p.bet>0){const[x,y,f]=place(k,me?.42:.55);out+=`<div class="betchip" style="left:${px(x)};top:${px(y)};--f:${f.toFixed(3)}">${chips(p.bet,5,.85)}<span>${fmt(p.bet)}</span></div>`}
+    if(i===S.dealer&&!p.out){const[x,y,f]=place(k,me?.6:.72,me?-.35:-.2);out+=`<span class="dbtn tb" style="left:${px(x)};top:${px(y)};--f:${f.toFixed(3)}">D</span>`}
     if(skipV&&k===vs)return;
     const[x,y,f]=place(k,R);
     const nm=S.names&&S.names[i]&&(S.phase==='showdown'||S.phase==='done')?S.names[i]:'';
@@ -3030,7 +3037,7 @@ function renderTable(){
   const want=live?[0,3,4,5,5][st]:0,w=S.wait;
   const goal=w?(w.k==='runout'?5:w.k==='street'?want:0):want;
   const b=S.board||[];
-  const cw=Math.round(Math.min(58,Math.max(30,g.rx*2*(m>6?.1:.13))));
+  const cw=Math.round(Math.min(64,Math.max(32,g.rx*2*(m>6?.105:.14))));
   const slots=[0,1,2,3,4].map(k=>b[k]?cardHTML(b[k]):`<div class="slot ${k<goal?'next':''}"></div>`).join('');
   const editable=canManage()&&live&&(goal>0||b.length);
   const pot=P().reduce((a,p)=>a+p.total,0);
