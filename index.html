@@ -212,6 +212,51 @@ button.seat{cursor:pointer;border-style:dashed;border-color:#e9b949aa}
 .ranks button:disabled{opacity:.25;box-shadow:none}
 .ranks button:not(:disabled):active{transform:translateY(2px);box-shadow:0 0 0 #8a805f}
 
+/* ---------- tavolo in prospettiva ---------- */
+#tbl{position:absolute;inset:0;overflow:visible}
+.tilt{position:absolute;transform-origin:50% 50%;pointer-events:none}
+.tilt .rim{inset:0}
+.tilt .wood{inset:12px}
+.tilt .felt{inset:22px}
+.tilt .logo{top:26%;font-size:clamp(16px,3vw,26px)}
+.tilt::after{content:"";position:absolute;inset:-2% 2% -9%;border-radius:999px;background:radial-gradient(ellipse at 50% 60%,#000c,#0000 70%);z-index:-1;filter:blur(8px)}
+.seat,.stk,.betchip,.dbtn.tb,.mid{transform:translate(-50%,-50%) scale(var(--f,1))}
+.seat{width:clamp(74px,10vw,118px)}
+.dbtn.tb{position:absolute;z-index:2;top:auto;right:auto}
+.bseat{border-color:#7a6026;background:linear-gradient(#211b10f2,#120e08f2)}
+.bseat .nm{color:var(--gold)}
+.bseat .cards .card{--w:16px;margin-left:-8px}
+.bseat .cards .card:first-child{margin-left:0}
+.betchip span{background:#000a;border-radius:8px;padding:0 5px}
+.mid{position:absolute;z-index:1;display:flex;flex-direction:column;align-items:center;gap:4px;pointer-events:none}
+.mid .street{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#e9d38acc;font-weight:700;text-shadow:0 1px 2px #000;min-height:14px}
+.mid .board{display:flex;gap:4px;pointer-events:auto;background:none;border:0;padding:4px;min-height:0;border-radius:10px}
+.mid button.board{outline:1px dashed #e9d38a44}
+.mid .slot{width:var(--w);height:calc(var(--w)*1.4);border-radius:calc(var(--w)*.1);border:2px dashed #ffffff2a;background:#0002}
+.mid .slot.next{border-color:var(--gold);animation:blink .7s ease-in-out infinite alternate}
+.mid .pot{min-height:24px}
+
+/* ---------- pannello delle azioni ---------- */
+#ctrl{flex:none;width:100%;max-width:720px;margin:0 auto;padding:4px 10px 6px;display:flex;flex-direction:column;gap:6px}
+#ctrl:empty{display:none}
+.say{display:flex;gap:8px;align-items:center;background:#f6f1e3;color:#1b1b1b;border-radius:12px;padding:4px 10px 4px 5px;font-size:14px;font-weight:600;line-height:1.25;box-shadow:0 3px 10px #0008}
+.say svg{flex:none}
+#ctr{display:flex;flex-direction:column;gap:6px;align-items:stretch;text-align:center}
+#ctr:empty{display:none}
+#ctr .turn{font-size:17px}
+#ctr .turn small{display:inline;margin-left:6px}
+#ctr button{min-height:44px}
+#ctr .pres button{min-height:34px}
+#ctr .big{min-height:46px}
+#ctr .last{display:none}
+@media(min-width:700px){#ctr .r2{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.mid .board .card,.mid .board .slot{--w:inherit}
+.acts{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr) minmax(0,.9fr) minmax(0,1.25fr);gap:6px}
+.acts.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.acts input{width:100%;min-height:44px;text-align:center;font-weight:700;background:#08160e;border-color:#ffffff33;padding:0 4px}
+.acts button{padding:0 6px;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:360px){.acts button{font-size:13px}}
+
 </style>
 </head>
 <body>
@@ -220,6 +265,7 @@ button.seat{cursor:pointer;border-style:dashed;border-color:#e9b949aa}
   <div class="hbar" id="hbar"></div>
 </header>
 <main id="app"><p style="text-align:center;color:#a9b3a6">Caricamento del tavolo…</p></main>
+<div id="ctrl"></div>
 <div id="dock"></div>
 <div id="modal"></div>
 <script>/* PeerJS 1.5.4 (MIT) */
@@ -2544,10 +2590,10 @@ const CHIPS=[[5000,'#ef7a2b'],[1000,'#e9b949'],[500,'#8a4fd6'],[100,'#1c1c1c'],[
 const SUITS={s:'♠',h:'♥',d:'♦',c:'♣'},SUIT_ORDER=['s','h','d','c'],RED={h:1,d:1};
 const RANKS='AKQJT98765432',RV={A:14,K:13,Q:12,J:11,T:10};
 const HN=['Carta alta','Coppia','Doppia coppia','Tris','Scala','Colore','Full','Poker','Scala colore'];
-const app=document.getElementById('app'),modal=document.getElementById('modal'),hbar=document.getElementById('hbar'),dock=document.getElementById('dock');
+const app=document.getElementById('app'),ctrl=document.getElementById('ctrl'),modal=document.getElementById('modal'),hbar=document.getElementById('hbar'),dock=document.getElementById('dock');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const fmt=n=>Math.abs(n)>=1000&&n%10===0?(n/1000).toLocaleString('it-IT',{maximumFractionDigits:2})+'k':n.toLocaleString('it-IT');
-const parseAmt=t=>{t=String(t).trim().toLowerCase().replace(/\s/g,'');let m=1;if(t.endsWith('k')){m=1000;t=t.slice(0,-1)}t=t.replace(/\.(?=\d{3}$)/,'').replace(',','.');const v=parseFloat(t);return isFinite(v)?Math.round(v*m):NaN};
+const fmt=n=>Math.abs(n)>=1e6&&n%1e4===0?(n/1e6).toLocaleString('it-IT',{maximumFractionDigits:2})+'M':Math.abs(n)>=1000&&n%10===0?(n/1000).toLocaleString('it-IT',{maximumFractionDigits:2})+'k':n.toLocaleString('it-IT');
+const parseAmt=t=>{t=String(t).trim().toLowerCase().replace(/\s/g,'');let m=1;if(t.endsWith('k')){m=1000;t=t.slice(0,-1)}else if(t.endsWith('m')){m=1e6;t=t.slice(0,-1)}t=t.replace(/\.(?=\d{3}$)/,'').replace(',','.');const v=parseFloat(t);return isFinite(v)?Math.round(v*m):NaN};
 const clone=o=>JSON.parse(JSON.stringify(o));
 let S=null,setup=null,confirmNew=false,undo=null,msg='',rot=0,foldArm=0,showAll=false,peekUntil=0,peekT=null;
 let lastH={},lastCK='',ctrStale=false;
@@ -2901,20 +2947,34 @@ function winUncontested(i){
 }
 
 /* =====================================================================
-   Disegno del tavolo
+   Disegno del tavolo in prospettiva: chi guarda è sempre in basso
    ===================================================================== */
-const CY=60;
-function seatAngle(vi,n){return 305+(vi+.5)*290/n}
-function seatPos(i,n,r){const a=seatAngle(i,n)*Math.PI/180;return[50+r[0]*Math.cos(a),CY+r[1]*Math.sin(a)]}
-let lastSeatsH='',lastCtrH='',lastDealerH='',lastDockH='';
+const TILT=40;
+let lastDockH='',G=null;
 const typing=()=>{const a=document.activeElement;return a&&a.tagName==='INPUT'&&a.type!=='checkbox'&&a.type!=='radio'};
-function fitCenter(){const c=document.getElementById('ctr');if(!c)return;
-  if(typing()&&c.contains(document.activeElement))return;
-  const t=rot*Math.PI/180,w=c.offsetWidth,h=c.offsetHeight,cs=Math.abs(Math.cos(t)),sn=Math.abs(Math.sin(t));
-  const aw=app.clientWidth*.7,ah=app.clientHeight*.56;
-  const k=Math.min(1,aw/(w*cs+h*sn),ah/(w*sn+h*cs));
-  c.style.transform=`translate(-50%,-50%) rotate(${rot}deg) scale(${k.toFixed(3)})`}
-new ResizeObserver(()=>fitCenter()).observe(app);
+function geom(){
+  const W=app.clientWidth,H=app.clientHeight,t=TILT*Math.PI/180,s=Math.sin(t),c=Math.cos(t);
+  const PP=Math.max(650,Math.max(W,H)*1.15),narrow=W<640;
+  const mt=narrow?58:64,mb=narrow?30:46,mx=narrow?38:72;
+  const pr=(x,y)=>{const f=PP/(PP-y*s);return[x*f,y*c*f,f]};
+  let rx=W/2-mx,ry=Math.max(60,(H-mt-mb)/2/c);
+  for(let it=0;it<8;it++){let X=0,Y0=1e9,Y1=-1e9;
+    for(let k=0;k<72;k++){const a=k/72*2*Math.PI,[x,y]=pr(rx*Math.cos(a),ry*Math.sin(a));X=Math.max(X,Math.abs(x));Y0=Math.min(Y0,y);Y1=Math.max(Y1,y)}
+    rx*=(W/2-mx)/X;ry*=Math.max(60,H-mt-mb)/(Y1-Y0);}
+  let Y0=1e9;for(let k=0;k<72;k++){const a=k/72*2*Math.PI;Y0=Math.min(Y0,pr(rx*Math.cos(a),ry*Math.sin(a))[1])}
+  const oy=mt-Y0,cx=W/2;
+  /* angoli scelti per avere la stessa distanza sullo schermo tra i posti */
+  const N=240,R=.95,cum=[0];let prev=pr(0,ry*R);
+  for(let j=1;j<=N;j++){const a=Math.PI/2+j/N*2*Math.PI,q=pr(rx*R*Math.cos(a),ry*R*Math.sin(a));cum.push(cum[j-1]+Math.hypot(q[0]-prev[0],q[1]-prev[1]));prev=q}
+  const L=cum[N];
+  const angAt=fr=>{fr=((fr%1)+1)%1;const t=fr*L;let j=1;while(j<N&&cum[j]<t)j++;const u=(t-cum[j-1])/((cum[j]-cum[j-1])||1);return Math.PI/2+(j-1+u)/N*2*Math.PI};
+  return{W,H,PP,rx,ry,cx,oy,narrow,angAt,at:(u,v)=>{const[x,y,f]=pr(u*rx,v*ry);return[cx+x,oy+y,f]}};
+}
+const hasBanco=()=>!S.online||!!S.bancoDev;
+const slotOf=i=>hasBanco()?i+1:i;
+function viewSlot(){const ms=mySeat();if(S.online&&ms>=0)return slotOf(ms);return 0}
+function dockSlot(){return (S.online&&mySeat()>=0)||(hasBanco()&&(isBanco()||!S.online))}
+function slotAng(k,m){return G.angAt((k-viewSlot())/m)}
 
 /* chi vede le carte di chi */
 function seeHole(i){
@@ -2933,54 +2993,63 @@ function seatCards(i){
   if(h&&seeHole(i))return h.map(c=>cardHTML(c)).join('');
   return cardHTML('back')+cardHTML('back');
 }
-function renderSeats(){
-  const n=P().length,winners=new Set(S.phase==='done'&&S.result?S.result.pots.flatMap(p=>p.winners):[]);
+const px=v=>v.toFixed(1)+'px';
+function renderTable(){
+  const g=G,n=P().length,m=n+(hasBanco()?1:0),vs=viewSlot(),skipV=dockSlot();
+  const winners=new Set(S.phase==='done'&&S.result?S.result.pots.flatMap(p=>p.winners):[]);
   const picking=S.phase==='showdown'?S.pots[S.potK]:null;
-  let seats='',bets='';
+  let out=`<div class="tilt" style="left:${px(g.cx-g.rx)};top:${px(g.oy-g.ry)};width:${px(2*g.rx)};height:${px(2*g.ry)};transform:perspective(${g.PP|0}px) rotateX(${TILT}deg)"><div class="rim"></div><div class="wood"></div><div class="felt"><div class="logo">Fiches Hold'em</div></div></div>`;
+  const R=.95,sz=g.narrow?(m>8?.8:m>6?.88:1):1;
+  const place=(k,r,dx=0)=>{const a=slotAng(k,m)+dx;const q=g.at(Math.cos(a)*r,Math.sin(a)*r);q[2]*=sz;return q};
+  if(hasBanco()&&!(skipV&&vs===0)){
+    const[x,y,f]=place(0,R);const off=S.online&&S.bancoDev&&!presence.includes(S.bancoDev);
+    out+=`<div class="seat bseat" style="left:${px(x)};top:${px(y)};--f:${f.toFixed(3)}">${off?'<span class="off">offline</span>':''}<div class="av">${dealerSVG(34)}</div><div class="nm">Banco</div><div class="cards">${cardHTML('back')}${cardHTML('back')}${cardHTML('back')}</div><div class="lab">mazziere</div></div>`;
+  }
   P().forEach((p,i)=>{
-    const[x,y]=seatPos(i,n,[44,37]);
+    const k=slotOf(i);
+    if(p.stack>0&&!p.out){const[x,y,f]=place(k,.74,.16);out+=`<div class="stk" style="left:${px(x)};top:${px(y)};--f:${f.toFixed(3)}">${chips(p.stack,7,.85)}</div>`}
+    if(p.bet>0){const[x,y,f]=place(k,.55);out+=`<div class="betchip" style="left:${px(x)};top:${px(y)};--f:${f.toFixed(3)}">${chips(p.bet,5,.85)}<span>${fmt(p.bet)}</span></div>`}
+    if(i===S.dealer&&!p.out){const[x,y,f]=place(k,.72,-.2);out+=`<span class="dbtn tb" style="left:${px(x)};top:${px(y)};--f:${f.toFixed(3)}">D</span>`}
+    if(skipV&&k===vs)return;
+    const[x,y,f]=place(k,R);
     const nm=S.names&&S.names[i]&&(S.phase==='showdown'||S.phase==='done')?S.names[i]:'';
     const lab=p.out?'Eliminato':(nm||p.last);
     const pick=picking&&canManage()&&picking.elig.includes(i);
     const tag=pick?'button':'div';
     const rb=canManage()&&(S.phase==='done'||S.phase==='over')&&p.stack<=0?`<button class="rb" data-rebuy="${i}">Rientra +${fmt(S.start)}</button>`:'';
     const off=S.online&&S.claims&&S.claims[i]&&!seatOnline(i);
-    seats+=`<${tag} class="seat ${i===S.cur?'turnon':''} ${(p.folded||p.out)&&!rb?'fold':''} ${winners.has(i)?'win':''}" style="left:clamp(40px,${x}%,calc(100% - 40px));top:clamp(70px,${y}%,calc(100% - 66px))"
+    out+=`<${tag} class="seat ${i===S.cur?'turnon':''} ${(p.folded||p.out)&&!rb?'fold':''} ${winners.has(i)?'win':''}" style="left:${px(x)};top:${px(y)};--f:${f.toFixed(3)}"
       ${pick?`data-who="${i}" aria-pressed="${S.picks[S.potK].includes(i)}"`:''}>
-      ${i===S.dealer&&!p.out?'<span class="dbtn">D</span>':''}${off?'<span class="off">offline</span>':''}
+      ${off?'<span class="off">offline</span>':''}
       <div class="av">${avatarSVG(p.name,34)}</div>
-      <div class="nm">${esc(p.name)}${S.online&&i===mySeat()?' (tu)':''}</div><div class="st">${fmt(p.stack)}</div>
+      <div class="nm">${esc(p.name)}</div><div class="st">${fmt(p.stack)}</div>
       <div class="cards">${seatCards(i)}</div><div class="lab">${esc(lab||'')}</div>${rb}</${tag}>`;
-    if(p.stack>0&&!p.out){const[sx,sy]=seatPos(i,n,[33,26]);seats+=`<div class="stk" style="left:${sx}%;top:${sy}%">${chips(p.stack,7,.9)}</div>`}
-    if(p.bet>0){const[bx,by]=seatPos(i,n,[23,17]);bets+=`<div class="betchip" style="left:${bx}%;top:${by}%">${chips(p.bet,5,.85)}${fmt(p.bet)}</div>`}
   });
-  return bets+seats;
+  /* centro del tavolo: carte comuni e piatto */
+  const st=Math.min(S.street,4),live=S.phase==='play'||S.phase==='showdown'||S.phase==='done';
+  const want=live?[0,3,4,5,5][st]:0,w=S.wait;
+  const goal=w?(w.k==='runout'?5:w.k==='street'?want:0):want;
+  const b=S.board||[];
+  const cw=Math.round(Math.min(58,Math.max(30,g.rx*2*(m>6?.1:.13))));
+  const slots=[0,1,2,3,4].map(k=>b[k]?cardHTML(b[k]):`<div class="slot ${k<goal?'next':''}"></div>`).join('');
+  const editable=canManage()&&live&&(goal>0||b.length);
+  const pot=P().reduce((a,p)=>a+p.total,0);
+  const[mx,my]=g.at(0,-.08);
+  out+=`<div class="mid" style="left:${px(mx)};top:${px(my)};--w:${cw}px">
+    <div class="street">${live?STREETS[st]:''}${S.phase==='showdown'&&S.pots.length>1?' · '+potLabel(S.potK):''}</div>
+    ${editable?`<button class="board" data-boardedit="1" aria-label="Scegli le carte comuni">${slots}</button>`:`<div class="board">${slots}</div>`}
+    <div class="pot">${pot?chips(pot,14,1.1):''}<span>${pot?fmt(pot):''}</span></div></div>`;
+  return out;
 }
 function dealerLine(){
   if(S.phase==='over'){const w=P().find(p=>p.stack>0);return w?`Partita finita: ${w.name} ha vinto tutte le fiches. Complimenti!`:'Partita finita.'}
   return S.say||'Benvenuti al tavolo!';
 }
-function renderDealer(){
-  const st=Math.min(S.street,4),live=S.phase==='play'||S.phase==='showdown'||S.phase==='done';
-  const want=live?[0,3,4,5,5][st]:0,w=S.wait;
-  const goal=w?(w.k==='runout'?5:w.k==='street'?want:0):want;
-  const b=S.board||[];
-  const slots=[0,1,2,3,4].map(k=>b[k]?cardHTML(b[k]):(k<goal?'<div class="slot next" style="--w:28px"></div>':'<div class="slot" style="--w:28px"></div>')).join('');
-  const inPlay=P().reduce((a,p)=>a+p.stack+p.total,0);
-  const editable=canManage()&&live&&(goal>0||b.length);
-  return `<div class="dbox">
-    <div class="dside">${dealerSVG(40)}<b>Banco</b></div>
-    <div class="dmid"><div class="dtable"><div class="deck" title="Mazzo">${cardHTML('back')}${cardHTML('back')}${cardHTML('back')}</div>
-      ${editable?`<button class="board" data-boardedit="1" aria-label="Scegli le carte comuni">${slots}</button>`:`<div class="board">${slots}</div>`}</div>
-      <div class="dinfo">${chips(inPlay,8,.7)} ${fmt(inPlay)} fiches in gioco</div></div>
-    ${canManage()?'<button class="dopt" data-bopts="1">Opzioni</button>':''}</div>
-    <div class="bubble" aria-live="polite">${esc(dealerLine())}</div>`;
-}
 function renderCenter(){
   const collected=P().reduce((a,p)=>a+p.total-p.bet,0);
   const liveB=P().reduce((a,p)=>a+p.bet,0);
   const st=Math.min(S.street,4);
-  const potH=`<div class="pot">${chips(collected+liveB,14,1.25)}<span>${fmt(collected+liveB)}</span></div>`;
+  const potH='';
   const last=S.log[0]?`<div class="last">${esc(S.log[0])}</div>`:'';
   const undoB=undo&&canManage()?`<button data-undo="1">↶ Annulla</button>`:'';
   if(S.phase==='over'){
@@ -2990,9 +3059,7 @@ function renderCenter(){
   }
   if(S.phase==='showdown'){
     const pt=S.pots[S.potK];const ok=S.picks[S.potK].length>0;
-    return `<div class="tip"><b>Showdown</b> · mostrate le carte</div>
-      <div class="pot">${chips(pt.amount,14,1.25)}<span>${fmt(pt.amount)}</span></div>
-      <div class="turn">${potLabel(S.potK)}<small>${canManage()?(S.names?'Ho scelto il vincitore dalle carte: controlla':'Toccate chi ha vinto (pareggio: più di uno)'):'Il banco sta assegnando il piatto'}</small></div>
+    return `      <div class="turn">${potLabel(S.potK)}: ${fmt(pt.amount)}<small>${canManage()?(S.names?'Ho scelto il vincitore dalle carte: controlla':'Toccate chi ha vinto (pareggio: più di uno)'):'Il banco sta assegnando il piatto'}</small></div>
       ${canManage()?`<div class="r2"><button class="braise" data-confirm="1" ${ok?'':'disabled'}>Assegna</button>${undoB||'<span></span>'}</div>`:''}`;
   }
   if(S.phase==='done'){
@@ -3006,16 +3073,14 @@ function renderCenter(){
     const k=S.wait.k,need=k==='deal'?0:k==='runout'?5-(S.board||[]).length:([0,3,1,1][S.street]||0)-Math.max(0,(S.board||[]).length-[0,0,3,4][S.street]);
     const lab={deal:'carte date',street:['','flop girato','turn girato','river girato'][S.street],runout:'carte girate'}[k];
     const title={deal:'Il banco dà le carte',street:'Il banco gira '+['','il flop','il turn','il river'][S.street],runout:'Il banco gira le carte rimaste'}[k];
-    return `<div class="tip"><b>${STREETS[st]}</b></div>${potH}
-      <div class="turn">${title}<small>${canManage()?(k==='deal'?'Quando hai dato le carte tocca Fatto':'Scegli le carte uscite (se vuoi) e tocca Fatto'):'Aspettate il banco'}</small></div>
+    return `<div class="turn">${title}<small>${canManage()?(k==='deal'?'Quando hai dato le carte tocca Fatto':'Scegli le carte uscite (se vuoi) e tocca Fatto'):'Aspettate il banco'}</small></div>
       ${canManage()?`${k!=='deal'&&need>0?`<button class="bcall big" data-pickboard="1">Scegli ${need===1?'la carta uscita':need+' carte uscite'}</button>`:''}
       <button class="braise big" data-dealt="1">Fatto: ${lab}</button>${undoB?`<div class="pres">${undoB}</div>`:''}`:''}${last}`;
   }
   const p=P()[S.cur];
   const offline=!seatOnline(S.cur);
   if(S.online&&S.cur!==mySeat()&&actFor!==S.cur&&!isBanco())
-    return `<div class="tip"><b>${STREETS[st]}</b></div>${potH}
-    <div class="turn">Tocca a ${esc(p.name)}<small>${offline?`${esc(p.name)} è offline`:(mySeat()>=0?'Aspetta il tuo turno':'Stai guardando la partita')}</small></div>
+    return `<div class="turn">Tocca a ${esc(p.name)}<small>${offline?`${esc(p.name)} è offline`:(mySeat()>=0?'Aspetta il tuo turno':'Stai guardando la partita')}</small></div>
     ${canManage()?`<div class="pres"><button data-actfor="${S.cur}" ${offline?'class="braise"':''}>Gioca al posto di ${esc(p.name)}</button></div>`:''}${last}`;
   const toCall=Math.min(S.curBet-p.bet,p.stack);
   const maxTo=p.bet+p.stack;
@@ -3027,11 +3092,11 @@ function renderCenter(){
   const halfTo=Math.max(minTo,Math.min(maxTo,S.curBet+Math.floor((pot+toCall)/2)));
   const word=S.curBet===0?'Punta':'Rilancia a';
   const me=S.online&&S.cur===mySeat();
-  return `<div class="tip"><b>${STREETS[st]}</b>${offline&&!me?` · ${esc(p.name)} è offline`:''}</div>${potH}
-    <div class="turn">${me?'Tocca a te!':'Tocca a '+esc(p.name)}<small>${fmt(p.stack)} fiches · ${toCall>0?`per vedere: <span class="tc">${fmt(toCall)}</span>`:'puoi fare check'}</small></div>
-    <div class="r2"><button class="bfold ${foldArm>Date.now()?'sure':''}" data-act="fold">${foldArm>Date.now()?'Sicuro? Fold':'Fold'}</button>
-      ${toCall>0?`<button class="bcall" data-act="call">${toCall>=p.stack?'All-in ':'Vedi '}${fmt(toCall)}</button>`:`<button class="bcall" data-act="check">Check</button>`}</div>
-    ${canRaise?`<form class="betrow" id="betf" novalidate><input id="amt" type="text" inputmode="decimal" autocomplete="off" value="${fmt(minTo)}" aria-label="${word} (totale)"><button class="braise" type="submit">${word}</button></form>
+  return `<div class="turn">${me?'Tocca a te!':'Tocca a '+esc(p.name)}<small>${offline&&!me?esc(p.name)+' è offline · ':''}${fmt(p.stack)} fiches · ${toCall>0?`per vedere: <span class="tc">${fmt(toCall)}</span>`:'puoi fare check'}</small></div>
+    <div class="acts ${canRaise?'':'two'}"><button class="bfold ${foldArm>Date.now()?'sure':''}" data-act="fold">${foldArm>Date.now()?'Sicuro?':'Fold'}</button>
+      ${toCall>0?`<button class="bcall" data-act="call">${toCall>=p.stack?'All-in ':'Vedi '}${fmt(toCall)}</button>`:`<button class="bcall" data-act="check">Check</button>`}
+    ${canRaise?`<form id="betf" novalidate style="display:contents"><input id="amt" type="text" inputmode="decimal" autocomplete="off" value="${fmt(minTo)}" aria-label="${word} (totale)"><button class="braise" type="submit">${word}</button></form>`:''}</div>
+    ${canRaise?`
     <div class="pres"><button type="button" data-pre="${minTo}">Min ${fmt(minTo)}</button><button type="button" data-pre="${halfTo}">½ piatto</button><button type="button" data-pre="${potTo}">Piatto</button><button type="button" data-pre="${maxTo}">All-in</button>${undoB}</div>`
     :`<div class="tip">${capped?`Rilanci finiti per questo giro (${S.maxR}/${S.maxR})`:''}</div><div class="pres">${undoB}</div>`}
     <div class="msg" id="msg">${esc(msg)}</div>${last}`;
@@ -3070,22 +3135,23 @@ function render(){
   if(!S){renderSetup();return}
   if(actFor!==S.cur)actFor=-1;
   document.body.classList.add('game');renderHeader();
-  if(!document.getElementById('ctr')){app.innerHTML=`<div id="tbl"><div class="rim"></div><div class="wood"></div><div class="felt"></div><div class="logo">Fiches Hold'em</div></div><div id="dealer"></div><div id="seats"></div><div class="center" id="ctr"></div>`;lastH={}}
-  put('dealer',renderDealer(),'d');put('seats',renderSeats(),'s');
+  if(!document.getElementById('ctr')){app.innerHTML=`<div id="tbl"></div>`;ctrl.innerHTML=`<div class="say" id="say"></div><div id="ctr"></div>`;lastH={}}
+  G=geom();
+  put('tbl',renderTable(),'t');
+  put('say',`${dealerSVG(30)}<span>${esc(dealerLine())}</span>`,'y');
   const ck=[S.gid,S.hand,S.street,S.cur,S.phase,!!S.wait,S.curBet,mySeat()].join();
   const ce=document.getElementById('ctr');
   if(ck===lastCK&&typing()&&ce.contains(document.activeElement))ctrStale=true;else{put('ctr',renderCenter(),'c');ctrStale=false}
   lastCK=ck;
   const dh=renderDock();if(lastDockH!==dh){dock.innerHTML=dh;lastDockH=dh}
-  const n=P().length,target=!S.online&&S.phase==='play'&&S.cur>=0?seatAngle(S.cur,n)-90:0;
-  rot+=((target-rot)%360+540)%360-180;
-  fitCenter();
   save();sync();
   const mine=S.online&&S.phase==='play'&&S.cur>=0&&S.cur===mySeat();
   if(mine&&!wasMine){try{navigator.vibrate&&navigator.vibrate(200)}catch(e){}}
   wasMine=mine;
   if(S.online&&mySeat()<0&&!isBanco()&&!spectate&&!modal.innerHTML)openSeats();
 }
+let rzT=null;
+new ResizeObserver(()=>{clearTimeout(rzT);rzT=setTimeout(()=>{if(S&&document.getElementById('tbl'))render()},60)}).observe(app);
 
 /* =====================================================================
    Finestre: scelta carte, posti, opzioni, regole, inviti
@@ -3221,7 +3287,7 @@ function openInvite(){
    Schermata iniziale
    ===================================================================== */
 function renderSetup(){
-  document.body.classList.remove('game');renderHeader();rot=0;dock.innerHTML='';lastDockH='';
+  document.body.classList.remove('game');renderHeader();dock.innerHTML='';ctrl.innerHTML='';lastDockH='';
   app.innerHTML=`<div class="setup">
     <div class="hero">${cardHTML('As')}${cardHTML('Kh')}</div>
     <h2>Nuova partita</h2>
@@ -3329,7 +3395,7 @@ document.addEventListener('click',e=>{
   if(d.rebuy){const p=P()[+d.rebuy];p.stack+=S.start;p.out=false;log(`${p.name} rientra con ${fmt(S.start)}`);if(S.phase==='over')startHand();else render();return}
 });
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&modal.innerHTML){modal.innerHTML='';picker=null}});
-document.addEventListener('focusout',()=>setTimeout(()=>{if(ctrStale&&S&&!typing())render();fitCenter()},350));
+document.addEventListener('focusout',()=>setTimeout(()=>{if(ctrStale&&S&&!typing())render()},350));
 
 /* =====================================================================
    Avvio
